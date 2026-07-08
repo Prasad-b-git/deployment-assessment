@@ -118,9 +118,12 @@ The pipeline is defined in [`Jenkinsfile`](Jenkinsfile) (committed to the repo, 
 configured through the Jenkins UI). Stages:
 
 1. **Build** — `docker build -t products-api:$GIT_COMMIT .` (image tagged by commit SHA).
-2. **Test** — spin up a disposable `postgres:16` container, wait for it to accept
-   connections, then run `prisma migrate deploy && npm ci && npm test` inside the freshly
-   built image. The throwaway DB is always torn down afterward (`post { always }`).
+2. **Test** — spin up a disposable `postgres:16` container on a dedicated Docker network,
+   wait for it to accept connections, then run `npm ci && prisma migrate deploy && npm test`
+   against the workspace checkout (mounted into a clean `node:20-slim` container that talks
+   to Postgres over that network). Tests run against the full source and dev dependencies —
+   not the slim runtime image, which intentionally omits tests and TypeScript source. The
+   throwaway DB and network are always torn down afterward (`post { always }`).
 3. **Capture known-good** — record the image tag currently serving, so we can roll back to
    it. Empty on the very first deploy.
 4. **Deploy** — stop the old container and start the new commit-tagged image, injecting

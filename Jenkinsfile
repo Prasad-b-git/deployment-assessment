@@ -26,19 +26,26 @@ pipeline {
       steps {
         sh '''
           docker rm -f pg-ci || true
-          docker run -d --name pg-ci -e POSTGRES_PASSWORD=ci -e POSTGRES_DB=ci_db postgres:16
+          docker network rm ci-net || true
+          docker network create ci-net
+          docker run -d --name pg-ci --network ci-net \
+            -e POSTGRES_PASSWORD=ci -e POSTGRES_DB=ci_db postgres:16
           for i in $(seq 1 15); do
             docker exec pg-ci pg_isready -U postgres && break
             sleep 2
           done
-          docker run --rm --link pg-ci:db \
-            -e DATABASE_URL="postgresql://postgres:ci@db:5432/ci_db?schema=public" \
-            $IMAGE:$TAG sh -c "npx prisma migrate deploy && npm ci && npm test"
+          docker run --rm --network ci-net \
+            -v "$WORKSPACE":/app -w /app \
+            -e DATABASE_URL="postgresql://postgres:ci@pg-ci:5432/ci_db?schema=public" \
+            node:20-slim sh -c "apt-get update -y && apt-get install -y openssl && npm ci && npx prisma migrate deploy && npm test"
         '''
       }
       post {
         always {
-          sh 'docker rm -f pg-ci || true'
+          sh '''
+            docker rm -f pg-ci || true
+            docker network rm ci-net || true
+          '''
         }
       }
     }
