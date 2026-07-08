@@ -3,3 +3,8 @@ node_modules/
 .env
 dist/
 coverage/
+
+# local tooling / artifacts (never part of the deliverable)
+.claude/
+.playwright-mcp/
+products-ui.png

@@ -20,6 +20,7 @@ RUN npm ci --omit=dev
 COPY prisma ./prisma
 RUN npx prisma generate
 COPY --from=build /app/dist ./dist
+COPY public ./public
 EXPOSE 3001
 # migrate then start — safe because migrate deploy is idempotent
 CMD ["sh", "-c", "npx prisma migrate deploy && node dist/index.js"]
