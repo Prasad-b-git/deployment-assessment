@@ -8,3 +8,6 @@ coverage/
 .claude/
 .playwright-mcp/
 products-ui.png
+
+# generated planning docs (kept local, not tracked going forward)
+docs/
