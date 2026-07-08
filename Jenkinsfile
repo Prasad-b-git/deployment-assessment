@@ -67,6 +67,7 @@ pipeline {
         sh '''
           docker rm -f $CONTAINER || true
           docker run -d --name $CONTAINER \
+            --network app-net \
             -p $APP_PORT:3001 \
             -e DATABASE_URL="$DATABASE_URL" \
             -e PORT=3001 \
@@ -108,6 +109,7 @@ pipeline {
           sh '''
             docker rm -f $CONTAINER || true
             docker run -d --name $CONTAINER \
+              --network app-net \
               -p $APP_PORT:3001 \
               -e DATABASE_URL="$DATABASE_URL" \
               -e PORT=3001 \
