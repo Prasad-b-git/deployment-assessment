@@ -1,4 +1,5 @@
 import express, { Express } from "express";
+import type { Request, Response, NextFunction } from "express";
 import { productsRouter } from "./routes/products";
 import { healthRouter } from "./routes/health";
 
@@ -7,5 +8,9 @@ export function createApp(): Express {
   app.use(express.json());
   app.use("/health", healthRouter);
   app.use("/products", productsRouter);
+  app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+    console.error(err);
+    res.status(500).json({ error: "internal server error" });
+  });
   return app;
 }

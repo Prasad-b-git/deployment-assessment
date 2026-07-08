@@ -69,4 +69,26 @@ describe("Products CRUD", () => {
     const again = await request(app).delete(`/products/${created.body.id}`);
     expect(again.status).toBe(404);
   });
+
+  it("returns 404 when updating a missing product", async () => {
+    const res = await request(app)
+      .put("/products/999999")
+      .send({ name: "X", price: 1, quantity: 1 });
+    expect(res.status).toBe(404);
+  });
+
+  it("rejects invalid input on update with 400", async () => {
+    const created = await request(app)
+      .post("/products")
+      .send({ name: "E", price: 1, quantity: 1 });
+    const res = await request(app)
+      .put(`/products/${created.body.id}`)
+      .send({ name: "", price: 1, quantity: 1 });
+    expect(res.status).toBe(400);
+  });
+
+  it("returns 400 for a non-integer id", async () => {
+    const res = await request(app).get("/products/abc");
+    expect(res.status).toBe(400);
+  });
 });
