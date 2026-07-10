@@ -67,10 +67,10 @@ incoming request's `Host` header against each block's `server_name` directive an
 routes to that block's `proxy_pass` target. This is standard name-based virtual
 hosting — no path-based routing, no shared server block.
 
-`/etc/nginx/sites-available/prasad.ignorelist.com` (App 1):
+`/etc/nginx/sites-available/prasad.ignorelist.com` (App 1), as it stands after
+enabling TLS (see **SSL / Let's Encrypt** below):
 ```nginx
 server {
-    listen 80;
     server_name prasad.ignorelist.com;
 
     location / {
@@ -81,15 +81,54 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
+
+    listen 443 ssl; # managed by Certbot
+    ssl_certificate /etc/letsencrypt/live/prasad.ignorelist.com/fullchain.pem; # managed by Certbot
+    ssl_certificate_key /etc/letsencrypt/live/prasad.ignorelist.com/privkey.pem; # managed by Certbot
+    include /etc/letsencrypt/options-ssl-nginx.conf; # managed by Certbot
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem; # managed by Certbot
+}
+server {
+    if ($host = prasad.ignorelist.com) {
+        return 301 https://$host$request_uri;
+    } # managed by Certbot
+
+    listen 80;
+    server_name prasad.ignorelist.com;
+    return 404; # managed by Certbot
 }
 ```
 
 `/etc/nginx/sites-available/prasad-1.ignorelist.com` (App 2) is identical except
-`server_name prasad-1.ignorelist.com` and `proxy_pass http://127.0.0.1:5000`.
+`server_name prasad-1.ignorelist.com`, `proxy_pass http://127.0.0.1:5000`, and its own
+cert paths under `/etc/letsencrypt/live/prasad-1.ignorelist.com/` — actually the same
+physical cert (see below, it's one SAN certificate covering both names).
 
-Both files are plain, version-controllable config — applied via `nginx -t` (syntax
-check) then `systemctl reload nginx` (zero-downtime reload), never edited ad hoc on a
-running config without a test-then-reload cycle.
+Both files are plain, version-controllable config on disk in
+`/etc/nginx/sites-available/`, applied via `nginx -t` (syntax check) then
+`systemctl reload nginx` (zero-downtime reload) — including the certbot-managed
+blocks above, which were written by `certbot --nginx`, not typed ad hoc, and remain
+plain files like everything else.
+
+### SSL / Let's Encrypt
+
+Both domains are served over HTTPS via a single Let's Encrypt certificate (SAN cert
+covering `prasad.ignorelist.com` and `prasad-1.ignorelist.com`), issued and installed
+with `certbot --nginx --redirect`:
+
+- **Why one cert for both domains** rather than two: same issuer, same renewal
+  schedule, one fewer moving part to track — there's no isolation benefit to separate
+  certs when both domains terminate TLS on the same Nginx instance.
+- **HTTP → HTTPS redirect** is enforced (`return 301 https://$host$request_uri`) —
+  plain `:80` requests are never proxied to the app, only redirected.
+- **Auto-renewal** via the `certbot.timer` systemd unit (runs twice daily; Let's
+  Encrypt certs are valid 90 days, so this leaves wide margin). No manual renewal
+  step required.
+- **Not yet done** (see the production-Nginx-hardening bonus): HSTS and other
+  security headers, a pinned modern-cipher-only TLS policy (currently using certbot's
+  default `options-ssl-nginx.conf`, which is reasonable but not hand-audited),
+  gzip, and rate limiting. A basic `proxy_pass` block behind TLS is what's live today
+  — the hardening pass is a documented next step, not silently assumed done.
 
 **Non-obvious decisions:**
 
@@ -173,7 +212,8 @@ rather than silently left inconsistent — closing this gap would mean bundling
 | Port | Service | Justification | Status |
 |---|---|---|---|
 | 22/tcp | SSH | Administrative access to the instance | ⚠️ Currently open to `0.0.0.0/0` — **must be restricted** to a specific admin IP/CIDR via the EC2 security group. Not yet done. |
-| 80/tcp | Nginx | Single public HTTP entry point for both apps, routes by `Host` header | ✅ Intended and correct |
+| 80/tcp | Nginx | Redirect-only (`301` → HTTPS) for both apps; no longer serves plaintext app traffic | ✅ Intended and correct |
+| 443/tcp | Nginx (TLS) | Single public HTTPS entry point for both apps, routes by `Host` header; Let's Encrypt cert via Certbot | ✅ Intended and correct |
 | 8080/tcp | Jenkins UI | CI/CD console; needed for admin and the read-only reviewer account | ⚠️ Should be restricted to admin/reviewer IPs at the security-group level, same as SSH. Not yet done. |
 | 3001/tcp | products-api (Docker-published) | Only meant to be reached via Nginx's `proxy_pass` | ⚠️ Currently bound to `0.0.0.0`, directly reachable bypassing Nginx. Should be rebound to `127.0.0.1` or blocked at the security group. |
 | 5000/tcp | multi-auth (PM2) | Same intent as above — Nginx-only | ⚠️ Same gap as 3001. |
@@ -313,6 +353,10 @@ were the final answer.
 - IAM read-only user/policy for the reviewer (§8) has not been created yet.
 - App 2's SSL to RDS is encrypted but not certificate-validated (§3) — no CA bundle
   wired into the app's `pg` config.
-- This repository's default branch history should be double-checked before
-  submission — development happened incrementally on `master`; confirm the branch
-  reviewers will actually see reflects that full history.
+- Public HTTPS (§2) is live via Let's Encrypt/Certbot with auto-renewal, but the rest
+  of the "production Nginx hardening" bonus — HSTS/security headers, a hand-audited
+  cipher policy, gzip, rate limiting — is not done yet; currently running on
+  Certbot's default SSL options, not a hardened custom policy.
+- ~~This repository's default branch history should be double-checked~~ — resolved:
+  `main` and `master` were merged so both now carry the full incremental commit
+  history; no longer a gap.
