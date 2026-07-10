@@ -7,8 +7,7 @@ are the point of the exercise.
 > **Scope of this README:** app usage, the health contract, CI/CD pipeline, rollback
 > logic, and secrets handling. Server-level infrastructure notes (Nginx reverse-proxy
 > config, the open-port inventory, RDS provisioning, DB-separation rationale, IAM scoping,
-> and instance sizing) belong to the overall deployment write-up and are documented
-> alongside the server deliverable, not here.
+> and instance sizing) live in **[DEPLOYMENT.md](./DEPLOYMENT.md)**, not here.
 
 ## Stack
 
